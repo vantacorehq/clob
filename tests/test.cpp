@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <iostream>
+#include <limits>
 #include <optional>
 #include <random>
 #include <string>
@@ -98,11 +99,23 @@ int main() {
     check(cross.best_ask() == 101 && cross.best_bid() == 100, "uncrossed");
     eq_trades(cross.limit(3, Side::Sell, 100, 1), {{3, 1, 100, 1}}, "sell hits bid");
 
+    fails("invalid side", [&] { cross.limit(9, static_cast<Side>(99), 1, 1); });
+    fails("invalid market side", [&] { cross.market(9, static_cast<Side>(99), 1); });
+    fails("invalid query side", [&] { cross.qty_at(static_cast<Side>(99), 1); });
     fails("qty", [&] { cross.limit(9, Side::Buy, 1, 0); });
     fails("neg qty", [&] { cross.market(9, Side::Buy, -1); });
     fails("price", [&] { cross.limit(9, Side::Buy, 0, 1); });
     fails("dup", [&] { cross.limit(1, Side::Sell, 50, 1); });
     check(cross.contains(1), "dup did not remove");
+
+    clob::Book bounded;
+    bounded.limit(1, Side::Buy, 10, std::numeric_limits<int64_t>::max());
+    fails("aggregate level quantity overflow", [&] {
+        bounded.limit(2, Side::Buy, 10, 1);
+    });
+    check(bounded.contains(1) && !bounded.contains(2), "overflow insertion rolls back");
+    check(bounded.qty_at(Side::Buy, 10) == std::numeric_limits<int64_t>::max(),
+          "overflow leaves existing level unchanged");
 
     clob::Book moved = std::move(cross);
     check(moved.contains(1) && moved.cancel(1), "move keeps queue");
