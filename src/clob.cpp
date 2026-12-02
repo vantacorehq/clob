@@ -30,6 +30,9 @@ int64_t Book::sum_qty(const std::list<Order>& level) {
 
 std::vector<Trade> Book::hit(uint64_t taker, Side side, const int64_t* limit, int64_t& qty) {
     std::vector<Trade> trades;
+    // At most one trade is emitted per resting order. Reserve before mutating
+    // the book so vector growth cannot throw halfway through a matching pass.
+    trades.reserve(index_.size());
     if (side == Side::Buy) {
         while (qty > 0 && !asks_.empty()) {
             auto lvl = asks_.begin();
