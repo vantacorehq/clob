@@ -11,6 +11,12 @@ void Book::require_qty(int64_t qty) {
     }
 }
 
+void Book::require_side(Side side) {
+    if (side != Side::Buy && side != Side::Sell) {
+        throw Error("side");
+    }
+}
+
 void Book::require_fresh(uint64_t id) const {
     if (index_.find(id) != index_.end()) {
         throw Error("duplicate id");
@@ -80,18 +86,43 @@ std::vector<Trade> Book::hit(uint64_t taker, Side side, const int64_t* limit, in
 }
 
 void Book::rest(uint64_t id, Side side, int64_t price, int64_t qty) {
+    auto insert = [&](auto& levels) {
+        auto [level_it, created] = levels.try_emplace(price);
+        auto& level = level_it->second;
+        const int64_t current = sum_qty(level);
+        if (qty > std::numeric_limits<int64_t>::max() - current) {
+            if (created) levels.erase(level_it);
+            throw Error("qty");
+        }
+
+        try {
+            level.push_back(Order{id, qty});
+        } catch (...) {
+            if (created) levels.erase(level_it);
+            throw;
+        }
+
+        auto order_it = std::prev(level.end());
+        try {
+            auto [index_it, inserted] = index_.emplace(id, Loc{side, price, order_it});
+            (void)index_it;
+            if (!inserted) throw Error("duplicate id");
+        } catch (...) {
+            level.erase(order_it);
+            if (level.empty()) levels.erase(level_it);
+            throw;
+        }
+    };
+
     if (side == Side::Buy) {
-        auto& level = bids_[price];
-        level.push_back(Order{id, qty});
-        index_.emplace(id, Loc{Side::Buy, price, std::prev(level.end())});
+        insert(bids_);
     } else {
-        auto& level = asks_[price];
-        level.push_back(Order{id, qty});
-        index_.emplace(id, Loc{Side::Sell, price, std::prev(level.end())});
+        insert(asks_);
     }
 }
 
 std::vector<Trade> Book::limit(uint64_t id, Side side, int64_t price, int64_t qty) {
+    require_side(side);
     require_qty(qty);
     if (price <= 0) {
         throw Error("price");
@@ -105,6 +136,7 @@ std::vector<Trade> Book::limit(uint64_t id, Side side, int64_t price, int64_t qt
 }
 
 std::vector<Trade> Book::market(uint64_t id, Side side, int64_t qty) {
+    require_side(side);
     require_qty(qty);
     require_fresh(id);
     return hit(id, side, nullptr, qty);
@@ -148,6 +180,7 @@ std::optional<int64_t> Book::best_ask() const {
 }
 
 int64_t Book::qty_at(Side side, int64_t price) const {
+    require_side(side);
     if (side == Side::Buy) {
         auto it = bids_.find(price);
         if (it == bids_.end()) {
@@ -163,6 +196,7 @@ int64_t Book::qty_at(Side side, int64_t price) const {
 }
 
 std::vector<Level> Book::levels(Side side) const {
+    require_side(side);
     std::vector<Level> out;
     if (side == Side::Buy) {
         for (const auto& kv : bids_) {
