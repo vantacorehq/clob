@@ -72,6 +72,7 @@ private:
     void rest(uint64_t id, Side side, int64_t price, int64_t qty);
     void require_fresh(uint64_t id) const;
     static void require_qty(int64_t qty);
+    static void require_side(Side side);
     static int64_t sum_qty(const std::list<Order>& level);
 
     std::map<int64_t, std::list<Order>, std::greater<int64_t>> bids_;
