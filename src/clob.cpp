@@ -125,18 +125,55 @@ std::vector<Trade> Book::limit(uint64_t id, Side side, int64_t price, int64_t qt
     }
     require_fresh(id);
 
-    // Reserve all possible trade records before touching the book. Stage the
-    // taker as a back-of-queue order so any remaining quantity needs no
-    // allocation after matching has mutated resting orders.
+    // Determine the exact unfilled quantity without mutating the book.
+    // This avoids rejecting a fully matchable order because its original
+    // quantity would overflow an unrelated same-side price level.
+    int64_t matchable = 0;
+    if (side == Side::Buy) {
+        for (const auto& [ask, level] : asks_) {
+            if (ask > price) break;
+            for (const auto& order : level) {
+                const int64_t needed = qty - matchable;
+                if (order.qty >= needed) {
+                    matchable = qty;
+                    break;
+                }
+                matchable += order.qty;
+            }
+            if (matchable == qty) break;
+        }
+    } else {
+        for (const auto& [bid, level] : bids_) {
+            if (bid < price) break;
+            for (const auto& order : level) {
+                const int64_t needed = qty - matchable;
+                if (order.qty >= needed) {
+                    matchable = qty;
+                    break;
+                }
+                matchable += order.qty;
+            }
+            if (matchable == qty) break;
+        }
+    }
+
+    // Reserve all possible trade records before touching the book. If a
+    // remainder exists, stage only that quantity at the back of its price
+    // queue so matching never needs an allocation after mutating makers.
     std::vector<Trade> trades;
     trades.reserve(index_.size());
-    rest(id, side, price, qty);
+    const int64_t staged_qty = qty - matchable;
+    if (staged_qty > 0) {
+        rest(id, side, price, staged_qty);
+    }
     hit(id, side, &price, qty, trades);
-    if (qty == 0) {
-        cancel(id);
-    } else {
+    if (staged_qty > 0) {
         auto staged = index_.find(id);
-        staged->second.it->qty = qty;
+        if (qty == 0) {
+            cancel(id);
+        } else {
+            staged->second.it->qty = qty;
+        }
     }
     return trades;
 }
