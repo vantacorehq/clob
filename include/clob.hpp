@@ -68,7 +68,7 @@ private:
         std::list<Order>::iterator it;
     };
 
-    std::vector<Trade> hit(uint64_t taker, Side side, const int64_t* limit, int64_t& qty);
+    void hit(uint64_t taker, Side side, const int64_t* limit, int64_t& qty, std::vector<Trade>& trades);
     void rest(uint64_t id, Side side, int64_t price, int64_t qty);
     void require_fresh(uint64_t id) const;
     static void require_qty(int64_t qty);
