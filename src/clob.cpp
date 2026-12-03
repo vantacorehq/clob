@@ -34,11 +34,8 @@ int64_t Book::sum_qty(const std::list<Order>& level) {
     return s;
 }
 
-std::vector<Trade> Book::hit(uint64_t taker, Side side, const int64_t* limit, int64_t& qty) {
-    std::vector<Trade> trades;
-    // At most one trade is emitted per resting order. Reserve before mutating
-    // the book so vector growth cannot throw halfway through a matching pass.
-    trades.reserve(index_.size());
+void Book::hit(uint64_t taker, Side side, const int64_t* limit, int64_t& qty,
+               std::vector<Trade>& trades) {
     if (side == Side::Buy) {
         while (qty > 0 && !asks_.empty()) {
             auto lvl = asks_.begin();
@@ -82,7 +79,6 @@ std::vector<Trade> Book::hit(uint64_t taker, Side side, const int64_t* limit, in
             }
         }
     }
-    return trades;
 }
 
 void Book::rest(uint64_t id, Side side, int64_t price, int64_t qty) {
@@ -128,9 +124,19 @@ std::vector<Trade> Book::limit(uint64_t id, Side side, int64_t price, int64_t qt
         throw Error("price");
     }
     require_fresh(id);
-    auto trades = hit(id, side, &price, qty);
-    if (qty > 0) {
-        rest(id, side, price, qty);
+
+    // Reserve all possible trade records before touching the book. Stage the
+    // taker as a back-of-queue order so any remaining quantity needs no
+    // allocation after matching has mutated resting orders.
+    std::vector<Trade> trades;
+    trades.reserve(index_.size());
+    rest(id, side, price, qty);
+    hit(id, side, &price, qty, trades);
+    if (qty == 0) {
+        cancel(id);
+    } else {
+        auto staged = index_.find(id);
+        staged->second.it->qty = qty;
     }
     return trades;
 }
@@ -139,7 +145,10 @@ std::vector<Trade> Book::market(uint64_t id, Side side, int64_t qty) {
     require_side(side);
     require_qty(qty);
     require_fresh(id);
-    return hit(id, side, nullptr, qty);
+    std::vector<Trade> trades;
+    trades.reserve(index_.size());
+    hit(id, side, nullptr, qty, trades);
+    return trades;
 }
 
 bool Book::cancel(uint64_t id) {
