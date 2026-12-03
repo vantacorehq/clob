@@ -117,6 +117,14 @@ int main() {
     check(bounded.qty_at(Side::Buy, 10) == std::numeric_limits<int64_t>::max(),
           "overflow leaves existing level unchanged");
 
+    clob::Book full_level_match;
+    full_level_match.limit(1, Side::Buy, 10, std::numeric_limits<int64_t>::max());
+    eq_trades(full_level_match.limit(2, Side::Sell, 10, 1),
+              {{2, 1, 10, 1}}, "fully matched limit does not reserve resting capacity");
+    check(!full_level_match.contains(2) && full_level_match.qty_at(Side::Buy, 10)
+              == std::numeric_limits<int64_t>::max() - 1,
+          "fully matched limit leaves no staged remainder");
+
     clob::Book moved = std::move(cross);
     check(moved.contains(1) && moved.cancel(1), "move keeps queue");
     check(!moved.contains(1), "cancelled after move");
