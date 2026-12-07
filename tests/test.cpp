@@ -93,6 +93,31 @@ int main() {
     check(sweep.contains(3) && sweep.best_bid() == 12 && sweep.qty_at(Side::Buy, 12) == 1, "remainder");
     check(sweep.levels(Side::Buy).size() == 1 && sweep.levels(Side::Buy)[0].price == 12, "levels");
 
+    clob::Book tif;
+    tif.limit(1, Side::Sell, 100, 2);
+    tif.limit(2, Side::Sell, 101, 1);
+    eq_trades(tif.limit(3, Side::Buy, 101, 4, clob::TimeInForce::Fok), {},
+              "FOK rejects insufficient displayed liquidity");
+    check(tif.resting() == 2 && tif.qty_at(Side::Sell, 100) == 2
+              && tif.qty_at(Side::Sell, 101) == 1,
+          "rejected FOK leaves the complete book unchanged");
+    eq_trades(tif.limit(4, Side::Buy, 101, 3, clob::TimeInForce::Fok),
+              {{4, 1, 100, 2}, {4, 2, 101, 1}}, "FOK executes across price levels");
+    check(tif.resting() == 0 && !tif.contains(4), "filled FOK never rests");
+
+    clob::Book ioc;
+    ioc.limit(1, Side::Sell, 100, 2);
+    eq_trades(ioc.limit(2, Side::Buy, 100, 5, clob::TimeInForce::Ioc),
+              {{2, 1, 100, 2}}, "IOC executes available quantity");
+    check(ioc.resting() == 0 && !ioc.contains(2) && !ioc.best_ask() && !ioc.best_bid(),
+          "IOC discards unfilled remainder");
+    eq_trades(ioc.limit(3, Side::Buy, 90, 5, clob::TimeInForce::Ioc), {},
+              "non-crossing IOC returns no trades");
+    check(ioc.resting() == 0 && !ioc.contains(3), "non-crossing IOC never rests");
+    fails("invalid time in force", [&] {
+        ioc.limit(4, Side::Buy, 90, 1, static_cast<clob::TimeInForce>(99));
+    });
+
     clob::Book cross;
     cross.limit(1, Side::Buy, 100, 3);
     eq_trades(cross.limit(2, Side::Sell, 101, 3), {}, "sell above bid");
