@@ -1,16 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320">
-  <rect width="1200" height="320" fill="#07090d"/>
-  <defs>
-    <pattern id="g" width="40" height="40" patternUnits="userSpaceOnUse">
-      <path d="M40 0H0V40" fill="none" stroke="#18202b" stroke-width="1"/>
-    </pattern>
-  </defs>
-  <rect width="1200" height="320" fill="url(#g)"/>
-  <rect width="8" height="320" fill="#6ea8fe"/>
-  <text x="56" y="148" fill="#e8edf2" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="72">clob</text>
-  <text x="56" y="196" fill="#8b97a8" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="22">limit order book, integer ticks</text>
-  <text x="760" y="128" fill="#6ea8fe" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="18">101  12</text>
-  <text x="760" y="156" fill="#6ea8fe" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="18">100   4</text>
-  <text x="900" y="128" fill="#d0d7e2" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="18">100   5</text>
-  <text x="900" y="156" fill="#d0d7e2" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="18">102   9</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="500" viewBox="0 0 1600 500" role="img" aria-labelledby="t d">
+<title id="t">CLOB — price-time priority limit order book</title><desc id="d">A central matching boundary between bid and ask ladders, with integer price levels and resting-order queues.</desc>
+<defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#080b0f"/><stop offset=".55" stop-color="#121923"/><stop offset="1" stop-color="#080b0e"/></linearGradient><linearGradient id="blue" x2="1"><stop stop-color="#436b8d"/><stop offset=".5" stop-color="#b2c9df"/><stop offset="1" stop-color="#527c9f"/></linearGradient><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#b7c8d8" stroke-opacity=".04"/></pattern></defs>
+<rect width="1600" height="500" fill="url(#bg)"/><rect width="1600" height="500" fill="url(#grid)"/><path d="M64 42H1536M64 458H1536" stroke="#526d85" stroke-opacity=".55"/>
+<g fill="#8ca8c0" font-family="monospace" font-size="12" letter-spacing="3"><text x="78" y="78">VANTACORE SYSTEMS / MARKET MICROSTRUCTURE</text><text x="1522" y="78" text-anchor="end">C++17 · INTEGER TICKS</text></g>
+<text x="76" y="220" fill="#eef2f5" font-family="Arial,sans-serif" font-size="102" font-weight="700" letter-spacing="-4">CLOB</text>
+<text x="82" y="270" fill="#aebac6" font-family="monospace" font-size="16" letter-spacing="2">PRICE-TIME PRIORITY / DETERMINISTIC MATCHING</text>
+<path d="M82 306H620" stroke="url(#blue)" stroke-width="2"/>
+<g fill="#8095a8" font-family="monospace" font-size="10" letter-spacing="2"><text x="82" y="340">BID LADDER</text><text x="245" y="340">MATCH ENGINE</text><text x="435" y="340">ASK LADDER</text></g>
+<g transform="translate(790 104)">
+ <rect x="0" y="0" width="690" height="270" fill="#0c1219" stroke="#526f88"/>
+ <path d="M345 18V252" stroke="#71879a" stroke-dasharray="3 7"/>
+ <g fill="#162a37" stroke="#5e8cae"><rect x="28" y="46" width="112" height="38"/><rect x="28" y="94" width="160" height="38"/><rect x="28" y="142" width="212" height="38"/></g>
+ <g fill="#2a2020" stroke="#a16e68"><rect x="550" y="46" width="112" height="38"/><rect x="502" y="94" width="160" height="38"/><rect x="450" y="142" width="212" height="38"/></g>
+ <g fill="#c8d5df" font-family="monospace" font-size="12"><text x="44" y="70">BUY  101</text><text x="44" y="118">BUY  100</text><text x="44" y="166">BUY   99</text><text x="566" y="70">SELL 103</text><text x="518" y="118">SELL 102</text><text x="466" y="166">SELL 101</text></g>
+ <path d="M240 160H450" stroke="url(#blue)" stroke-width="3"/><path d="M440 152l12 8-12 8" fill="none" stroke="#c1d5e6" stroke-width="2"/>
+ <rect x="276" y="70" width="138" height="64" fill="#17232b" stroke="#a6bdcf"/>
+ <text x="345" y="96" text-anchor="middle" fill="#dbe5ed" font-family="monospace" font-size="11">MATCH</text><text x="345" y="116" text-anchor="middle" fill="#91a8bb" font-family="monospace" font-size="10">RESTING PRICE</text>
+ <text x="345" y="220" text-anchor="middle" fill="#8499ab" font-family="monospace" font-size="10" letter-spacing="1">FIFO WITHIN EACH PRICE LEVEL</text>
+</g>
+<text x="82" y="426" fill="#6f8498" font-family="monospace" font-size="10" letter-spacing="2">NO FLOATING-POINT PRICES  /  FIFO QUEUES  /  EXPLICIT CANCEL SEMANTICS</text>
 </svg>
