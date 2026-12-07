@@ -62,6 +62,10 @@ private:
         uint64_t id;
         int64_t qty;
     };
+    struct PriceLevel {
+        std::list<Order> orders;
+        int64_t total_qty = 0;
+    };
     struct Loc {
         Side side;
         int64_t price;
@@ -73,10 +77,9 @@ private:
     void require_fresh(uint64_t id) const;
     static void require_qty(int64_t qty);
     static void require_side(Side side);
-    static int64_t sum_qty(const std::list<Order>& level);
 
-    std::map<int64_t, std::list<Order>, std::greater<int64_t>> bids_;
-    std::map<int64_t, std::list<Order>> asks_;
+    std::map<int64_t, PriceLevel, std::greater<int64_t>> bids_;
+    std::map<int64_t, PriceLevel> asks_;
     std::unordered_map<uint64_t, Loc> index_;
 };
 
