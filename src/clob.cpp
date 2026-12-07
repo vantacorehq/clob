@@ -55,7 +55,7 @@ void Book::hit(uint64_t taker, Side side, const int64_t* limit, int64_t& qty,
                 break;
             }
             auto& level = lvl->second;
-            auto& front = level.front();
+            auto& front = level.orders.front();
             int64_t fill = front.qty < qty ? front.qty : qty;
             uint64_t maker = front.id;
             trades.push_back(Trade{taker, maker, lvl->first, fill});
