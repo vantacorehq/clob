@@ -117,6 +117,29 @@ int main() {
     check(bounded.qty_at(Side::Buy, 10) == std::numeric_limits<int64_t>::max(),
           "overflow leaves existing level unchanged");
 
+    // Large single-level queues exercise aggregate maintenance through
+    // insertion, arbitrary cancellation, partial FIFO fills and full sweeps.
+    clob::Book deep;
+    for (uint64_t id = 1; id <= 4096; ++id) {
+        deep.limit(id, Side::Buy, 500, 1);
+        deep.limit(id + 10000, Side::Sell, 700, 1);
+    }
+    check(deep.qty_at(Side::Buy, 500) == 4096, "large bid aggregate after insert");
+    check(deep.qty_at(Side::Sell, 700) == 4096, "large ask aggregate after insert");
+    for (uint64_t id = 2; id <= 4096; id += 2) {
+        check(deep.cancel(id), "cancel from large bid queue");
+        check(deep.cancel(id + 10000), "cancel from large ask queue");
+    }
+    check(deep.qty_at(Side::Buy, 500) == 2048, "large bid aggregate after cancel");
+    check(deep.qty_at(Side::Sell, 700) == 2048, "large ask aggregate after cancel");
+    auto bid_sweep = deep.market(30001, Side::Sell, 1024);
+    auto ask_sweep = deep.market(30002, Side::Buy, 1024);
+    check(bid_sweep.size() == 1024, "large bid FIFO sweep fill count");
+    check(ask_sweep.size() == 1024, "large ask FIFO sweep fill count");
+    check(deep.qty_at(Side::Buy, 500) == 1024, "large bid aggregate after partial sweep");
+    check(deep.qty_at(Side::Sell, 700) == 1024, "large ask aggregate after partial sweep");
+    check(deep.resting() == 2048, "large two-sided book resting count");
+
     clob::Book full_level_match;
     full_level_match.limit(1, Side::Buy, 10, std::numeric_limits<int64_t>::max());
     eq_trades(full_level_match.limit(2, Side::Sell, 10, 1),
