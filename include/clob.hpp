@@ -13,6 +13,7 @@
 namespace clob {
 
 enum class Side { Buy, Sell };
+enum class TimeInForce { Gtc, Ioc, Fok };
 
 struct Trade {
     uint64_t taker;
@@ -46,7 +47,8 @@ public:
     Book(Book&&) = default;
     Book& operator=(Book&&) = default;
 
-    std::vector<Trade> limit(uint64_t id, Side side, int64_t price, int64_t qty);
+    std::vector<Trade> limit(uint64_t id, Side side, int64_t price, int64_t qty,
+                              TimeInForce tif = TimeInForce::Gtc);
     std::vector<Trade> market(uint64_t id, Side side, int64_t qty);
     bool cancel(uint64_t id);
 
@@ -77,6 +79,7 @@ private:
     void require_fresh(uint64_t id) const;
     static void require_qty(int64_t qty);
     static void require_side(Side side);
+    static void require_tif(TimeInForce tif);
 
     std::map<int64_t, PriceLevel, std::greater<int64_t>> bids_;
     std::map<int64_t, PriceLevel> asks_;
