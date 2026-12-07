@@ -1,5 +1,6 @@
 #include "clob.hpp"
 
+#include <algorithm>
 #include <iterator>
 #include <limits>
 
@@ -60,10 +61,11 @@ void Book::hit(uint64_t taker, Side side, const int64_t* limit, int64_t& qty,
             trades.push_back(Trade{taker, maker, lvl->first, fill});
             qty -= fill;
             front.qty -= fill;
+            level.total_qty -= fill;
             if (front.qty == 0) {
                 index_.erase(maker);
-                level.pop_front();
-                if (level.empty()) {
+                level.orders.pop_front();
+                if (level.orders.empty()) {
                     bids_.erase(lvl);
                 }
             }
@@ -163,7 +165,6 @@ std::vector<Trade> Book::market(uint64_t id, Side side, int64_t qty) {
     require_side(side);
     require_qty(qty);
     require_fresh(id);
-    std::vector<Trade> trades;
     std::size_t trade_count = 0;
     int64_t remaining = qty;
     const auto& opposite = side == Side::Buy ? asks_ : bids_;
@@ -246,7 +247,7 @@ std::vector<Level> Book::levels(Side side) const {
         }
     } else {
         for (const auto& kv : asks_) {
-            out.push_back(Level{kv.first, sum_qty(kv.second)});
+            out.push_back(Level{kv.first, kv.second.total_qty});
         }
     }
     return out;
