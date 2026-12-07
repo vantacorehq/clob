@@ -177,19 +177,30 @@ std::vector<Trade> Book::market(uint64_t id, Side side, int64_t qty) {
     require_fresh(id);
     std::size_t trade_count = 0;
     int64_t remaining = qty;
-    const auto& opposite = side == Side::Buy ? asks_ : bids_;
-    for (const auto& [price, level] : opposite) {
-        (void)price;
-        if (remaining == 0) break;
+    auto plan_level = [&](const PriceLevel& level) {
+        if (remaining == 0) return;
         if (remaining >= level.total_qty) {
             remaining -= level.total_qty;
             trade_count += level.orders.size();
-            continue;
+            return;
         }
         for (const auto& order : level.orders) {
             ++trade_count;
             remaining -= std::min(order.qty, remaining);
             if (remaining == 0) break;
+        }
+    };
+    if (side == Side::Buy) {
+        for (const auto& [price, level] : asks_) {
+            (void)price;
+            if (remaining == 0) break;
+            plan_level(level);
+        }
+    } else {
+        for (const auto& [price, level] : bids_) {
+            (void)price;
+            if (remaining == 0) break;
+            plan_level(level);
         }
     }
     std::vector<Trade> trades;
