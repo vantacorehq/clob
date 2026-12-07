@@ -1,34 +1,52 @@
-![clob](banner.svg)
+<p align="center">
+  <img src="banner.svg" alt="CLOB — price-time priority limit order book" width="100%">
+</p>
 
-# clob
+# CLOB
 
-Limit order book. Price-time priority, integer ticks, no floats.
+**A deterministic limit order book with price-time priority and integer ticks.**
 
-The trade price is the resting order's price. A market order does not rest. Whatever a limit order does not fill is added at the back of that price. Cancel removes one resting id. Unknown ids return false.
+CLOB is a C++17 matching core. It models resting bid and ask queues, executes crossing orders at the resting order's price, and preserves FIFO order within each price level. Prices and quantities are positive `int64` values; floating-point prices are not used.
 
-## Build
+## Matching semantics
 
-C++17.
+- A buy limit matches asks priced at or below its limit, lowest ask first.
+- A sell limit matches bids priced at or above its limit, highest bid first.
+- A trade executes at the resting maker order's price.
+- A market order never rests.
+- An unfilled remainder of a limit order joins the back of its price-level queue.
+- Cancel removes one resting order id. Unknown ids return `false`.
+- Two orders cannot rest with the same id. An id becomes reusable after full fill or cancellation.
+- `levels` reports each side from best price to worst price.
 
-```
-make test
-```
-
-## Rules
-
-- Buy and sell prices are positive `int64` ticks. Quantity is a positive `int64`.
-- A buy limit matches asks at or below its price, lowest ask first. A sell limit matches bids at or above its price, highest bid first.
-- The same price is a queue. The earlier order is filled first.
-- Two orders cannot rest with the same id. After a full fill or a cancel the id can be used again.
-- `levels` lists each side best price first.
+## Example
 
 ```cpp
 clob::Book book;
+
 book.limit(1, clob::Side::Sell, 100, 5);
 auto trades = book.limit(2, clob::Side::Buy, 100, 2);
-// trades[0] == {taker 2, maker 1, price 100, qty 2}
+
+// One execution:
+// taker=2, maker=1, price=100, quantity=2
 ```
 
-## What is not here
+The resting sell is the maker, so the execution price is 100. The remaining quantity on order 1 stays in its queue.
 
-No network, no accounts, no self-trade prevention, no stop, no iceberg, no modify. One thread: a `Book` is not safe to share without an external lock. Copying is disabled because the queue is an intrusive index of list iterators. Move leaves the source empty.
+## Build and test
+
+```bash
+make test
+```
+
+The project targets C++17.
+
+## Concurrency and scope
+
+A `Book` is single-threaded and must be externally synchronized before sharing between threads. Copying is disabled because the queue is an intrusive index of list iterators; move leaves the source empty.
+
+This repository implements the matching book only. It does not provide networking, accounts, self-trade prevention, stop orders, iceberg orders, or order modification.
+
+## License
+
+See [LICENSE](LICENSE).
