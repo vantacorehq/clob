@@ -125,19 +125,29 @@ std::vector<Trade> Book::limit(uint64_t id, Side side, int64_t price, int64_t qt
     if (side == Side::Buy) {
         for (const auto& [ask, level] : asks_) {
             if (ask > price || staged_qty == 0) break;
+            if (staged_qty >= level.total_qty) {
+                staged_qty -= level.total_qty;
+                trade_count += level.orders.size();
+                continue;
+            }
             for (const auto& order : level.orders) {
-                if (staged_qty == 0) break;
                 ++trade_count;
                 staged_qty -= std::min(order.qty, staged_qty);
+                if (staged_qty == 0) break;
             }
         }
     } else {
         for (const auto& [bid, level] : bids_) {
             if (bid < price || staged_qty == 0) break;
+            if (staged_qty >= level.total_qty) {
+                staged_qty -= level.total_qty;
+                trade_count += level.orders.size();
+                continue;
+            }
             for (const auto& order : level.orders) {
-                if (staged_qty == 0) break;
                 ++trade_count;
                 staged_qty -= std::min(order.qty, staged_qty);
+                if (staged_qty == 0) break;
             }
         }
     }
@@ -171,10 +181,15 @@ std::vector<Trade> Book::market(uint64_t id, Side side, int64_t qty) {
     for (const auto& [price, level] : opposite) {
         (void)price;
         if (remaining == 0) break;
+        if (remaining >= level.total_qty) {
+            remaining -= level.total_qty;
+            trade_count += level.orders.size();
+            continue;
+        }
         for (const auto& order : level.orders) {
-            if (remaining == 0) break;
             ++trade_count;
             remaining -= std::min(order.qty, remaining);
+            if (remaining == 0) break;
         }
     }
     std::vector<Trade> trades;
