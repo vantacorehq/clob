@@ -23,17 +23,6 @@ void Book::require_fresh(uint64_t id) const {
     }
 }
 
-int64_t Book::sum_qty(const std::list<Order>& level) {
-    int64_t s = 0;
-    for (const auto& o : level) {
-        if (o.qty > std::numeric_limits<int64_t>::max() - s) {
-            throw Error("qty");
-        }
-        s += o.qty;
-    }
-    return s;
-}
-
 void Book::hit(uint64_t taker, Side side, const int64_t* limit, int64_t& qty,
                std::vector<Trade>& trades) {
     if (side == Side::Buy) {
@@ -43,16 +32,17 @@ void Book::hit(uint64_t taker, Side side, const int64_t* limit, int64_t& qty,
                 break;
             }
             auto& level = lvl->second;
-            auto& front = level.front();
+            auto& front = level.orders.front();
             int64_t fill = front.qty < qty ? front.qty : qty;
             uint64_t maker = front.id;
             trades.push_back(Trade{taker, maker, lvl->first, fill});
             qty -= fill;
             front.qty -= fill;
+            level.total_qty -= fill;
             if (front.qty == 0) {
                 index_.erase(maker);
-                level.pop_front();
-                if (level.empty()) {
+                level.orders.pop_front();
+                if (level.orders.empty()) {
                     asks_.erase(lvl);
                 }
             }
@@ -85,29 +75,29 @@ void Book::rest(uint64_t id, Side side, int64_t price, int64_t qty) {
     auto insert = [&](auto& levels) {
         auto [level_it, created] = levels.try_emplace(price);
         auto& level = level_it->second;
-        const int64_t current = sum_qty(level);
-        if (qty > std::numeric_limits<int64_t>::max() - current) {
+        if (qty > std::numeric_limits<int64_t>::max() - level.total_qty) {
             if (created) levels.erase(level_it);
             throw Error("qty");
         }
 
         try {
-            level.push_back(Order{id, qty});
+            level.orders.push_back(Order{id, qty});
         } catch (...) {
             if (created) levels.erase(level_it);
             throw;
         }
 
-        auto order_it = std::prev(level.end());
+        auto order_it = std::prev(level.orders.end());
         try {
             auto [index_it, inserted] = index_.emplace(id, Loc{side, price, order_it});
             (void)index_it;
             if (!inserted) throw Error("duplicate id");
         } catch (...) {
-            level.erase(order_it);
-            if (level.empty()) levels.erase(level_it);
+            level.orders.erase(order_it);
+            if (level.orders.empty()) levels.erase(level_it);
             throw;
         }
+        level.total_qty += qty;
     };
 
     if (side == Side::Buy) {
@@ -125,44 +115,35 @@ std::vector<Trade> Book::limit(uint64_t id, Side side, int64_t price, int64_t qt
     }
     require_fresh(id);
 
-    // Determine the exact unfilled quantity without mutating the book.
-    // This avoids rejecting a fully matchable order because its original
-    // quantity would overflow an unrelated same-side price level.
-    int64_t matchable = 0;
+    // Plan the exact execution before mutation. Reserving exactly the number
+    // of maker fills keeps allocation out of the mutation phase and avoids
+    // reserving one Trade for every unrelated resting order in the book.
+    int64_t staged_qty = qty;
+    std::size_t trade_count = 0;
     if (side == Side::Buy) {
         for (const auto& [ask, level] : asks_) {
-            if (ask > price) break;
-            for (const auto& order : level) {
-                const int64_t needed = qty - matchable;
-                if (order.qty >= needed) {
-                    matchable = qty;
-                    break;
-                }
-                matchable += order.qty;
+            if (ask > price || staged_qty == 0) break;
+            for (const auto& order : level.orders) {
+                if (staged_qty == 0) break;
+                ++trade_count;
+                staged_qty -= std::min(order.qty, staged_qty);
             }
-            if (matchable == qty) break;
         }
     } else {
         for (const auto& [bid, level] : bids_) {
-            if (bid < price) break;
-            for (const auto& order : level) {
-                const int64_t needed = qty - matchable;
-                if (order.qty >= needed) {
-                    matchable = qty;
-                    break;
-                }
-                matchable += order.qty;
+            if (bid < price || staged_qty == 0) break;
+            for (const auto& order : level.orders) {
+                if (staged_qty == 0) break;
+                ++trade_count;
+                staged_qty -= std::min(order.qty, staged_qty);
             }
-            if (matchable == qty) break;
         }
     }
 
-    // Reserve all possible trade records before touching the book. If a
-    // remainder exists, stage only that quantity at the back of its price
-    // queue so matching never needs an allocation after mutating makers.
+    // If a remainder exists, stage only that quantity at the back of its
+    // price queue so matching never needs an allocation after mutating makers.
     std::vector<Trade> trades;
-    trades.reserve(index_.size());
-    const int64_t staged_qty = qty - matchable;
+    trades.reserve(trade_count);
     if (staged_qty > 0) {
         rest(id, side, price, staged_qty);
     }
@@ -183,7 +164,20 @@ std::vector<Trade> Book::market(uint64_t id, Side side, int64_t qty) {
     require_qty(qty);
     require_fresh(id);
     std::vector<Trade> trades;
-    trades.reserve(index_.size());
+    std::size_t trade_count = 0;
+    int64_t remaining = qty;
+    const auto& opposite = side == Side::Buy ? asks_ : bids_;
+    for (const auto& [price, level] : opposite) {
+        (void)price;
+        if (remaining == 0) break;
+        for (const auto& order : level.orders) {
+            if (remaining == 0) break;
+            ++trade_count;
+            remaining -= std::min(order.qty, remaining);
+        }
+    }
+    std::vector<Trade> trades;
+    trades.reserve(trade_count);
     hit(id, side, nullptr, qty, trades);
     return trades;
 }
@@ -197,14 +191,16 @@ bool Book::cancel(uint64_t id) {
     index_.erase(it);
     if (loc.side == Side::Buy) {
         auto lvl = bids_.find(loc.price);
-        lvl->second.erase(loc.it);
-        if (lvl->second.empty()) {
+        lvl->second.total_qty -= loc.it->qty;
+        lvl->second.orders.erase(loc.it);
+        if (lvl->second.orders.empty()) {
             bids_.erase(lvl);
         }
     } else {
         auto lvl = asks_.find(loc.price);
-        lvl->second.erase(loc.it);
-        if (lvl->second.empty()) {
+        lvl->second.total_qty -= loc.it->qty;
+        lvl->second.orders.erase(loc.it);
+        if (lvl->second.orders.empty()) {
             asks_.erase(lvl);
         }
     }
@@ -232,13 +228,13 @@ int64_t Book::qty_at(Side side, int64_t price) const {
         if (it == bids_.end()) {
             return 0;
         }
-        return sum_qty(it->second);
+        return it->second.total_qty;
     }
     auto it = asks_.find(price);
     if (it == asks_.end()) {
         return 0;
     }
-    return sum_qty(it->second);
+    return it->second.total_qty;
 }
 
 std::vector<Level> Book::levels(Side side) const {
@@ -246,7 +242,7 @@ std::vector<Level> Book::levels(Side side) const {
     std::vector<Level> out;
     if (side == Side::Buy) {
         for (const auto& kv : bids_) {
-            out.push_back(Level{kv.first, sum_qty(kv.second)});
+            out.push_back(Level{kv.first, kv.second.total_qty});
         }
     } else {
         for (const auto& kv : asks_) {
