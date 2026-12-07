@@ -14,10 +14,13 @@ CLOB is a C++17 matching core. It models resting bid and ask queues, executes cr
 - A sell limit matches bids priced at or above its limit, highest bid first.
 - A trade executes at the resting maker order's price.
 - A market order never rests.
-- An unfilled remainder of a limit order joins the back of its price-level queue.
+- A GTC limit remainder joins the back of its price-level queue.
+- IOC executes immediately and discards any unfilled remainder.
+- FOK executes only when the entire quantity is immediately available within the limit; otherwise it returns no trades and leaves the book unchanged.
 - Cancel removes one resting order id. Unknown ids return `false`.
 - Two orders cannot rest with the same id. An id becomes reusable after full fill or cancellation.
-- `levels` reports each side from best price to worst price.
+- `levels` reports each side from best price to worst price. Aggregate level quantity is maintained on every insert, fill and cancel, so `qty_at` is constant-time.
+- Matching plans the exact maker-fill count and reserves trade storage before mutating the book; FOK rejection is mutation-free.
 
 ## Example
 
