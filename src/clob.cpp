@@ -18,6 +18,12 @@ void Book::require_side(Side side) {
     }
 }
 
+void Book::require_tif(TimeInForce tif) {
+    if (tif != TimeInForce::Gtc && tif != TimeInForce::Ioc && tif != TimeInForce::Fok) {
+        throw Error("time in force");
+    }
+}
+
 void Book::require_fresh(uint64_t id) const {
     if (index_.find(id) != index_.end()) {
         throw Error("duplicate id");
@@ -109,8 +115,10 @@ void Book::rest(uint64_t id, Side side, int64_t price, int64_t qty) {
     }
 }
 
-std::vector<Trade> Book::limit(uint64_t id, Side side, int64_t price, int64_t qty) {
+std::vector<Trade> Book::limit(uint64_t id, Side side, int64_t price, int64_t qty,
+                                  TimeInForce tif) {
     require_side(side);
+    require_tif(tif);
     require_qty(qty);
     if (price <= 0) {
         throw Error("price");
@@ -152,21 +160,23 @@ std::vector<Trade> Book::limit(uint64_t id, Side side, int64_t price, int64_t qt
         }
     }
 
-    // If a remainder exists, stage only that quantity at the back of its
-    // price queue so matching never needs an allocation after mutating makers.
+    // FOK is all-or-nothing: an insufficient book is left untouched.
+    if (tif == TimeInForce::Fok && staged_qty > 0) {
+        return {};
+    }
+
+    // GTC stages its remainder before matching so no allocation is needed
+    // after maker state starts changing. IOC deliberately discards it.
+    const bool rests_remainder = tif == TimeInForce::Gtc && staged_qty > 0;
     std::vector<Trade> trades;
     trades.reserve(trade_count);
-    if (staged_qty > 0) {
+    if (rests_remainder) {
         rest(id, side, price, staged_qty);
     }
     hit(id, side, &price, qty, trades);
-    if (staged_qty > 0) {
+    if (rests_remainder) {
         auto staged = index_.find(id);
-        if (qty == 0) {
-            cancel(id);
-        } else {
-            staged->second.it->qty = qty;
-        }
+        staged->second.it->qty = qty;
     }
     return trades;
 }
