@@ -177,6 +177,18 @@ int main() {
     clob::Book moved = std::move(cross);
     check(moved.contains(1) && moved.cancel(1), "move keeps queue");
     check(!moved.contains(1), "cancelled after move");
+    check(cross.resting() == 0 && !cross.best_bid() && !cross.best_ask(),
+          "move construction empties source");
+
+    clob::Book move_source;
+    move_source.limit(20, Side::Sell, 250, 7);
+    clob::Book move_target;
+    move_target.limit(21, Side::Buy, 200, 3);
+    move_target = std::move(move_source);
+    check(move_target.contains(20) && !move_target.contains(21),
+          "move assignment replaces destination");
+    check(move_source.resting() == 0 && !move_source.best_bid() && !move_source.best_ask(),
+          "move assignment empties source");
 
     // Brute-force book. Same price-time rules, vector instead of a ladder.
     struct Rest {
