@@ -46,7 +46,7 @@ The project targets C++17.
 
 ## Concurrency and scope
 
-A `Book` is single-threaded and must be externally synchronized before sharing between threads. Copying is disabled because the queue is an intrusive index of list iterators; move leaves the source empty.
+A `Book` is single-threaded and must be externally synchronized before sharing between threads. Copying is disabled because the queue index stores list iterators. Move construction and move assignment transfer the complete book and leave the source empty.
 
 This repository implements the matching book only. It does not provide networking, accounts, self-trade prevention, stop orders, iceberg orders, or order modification.
 
