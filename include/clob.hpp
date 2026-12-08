@@ -45,8 +45,27 @@ public:
     Book() = default;
     Book(const Book&) = delete;
     Book& operator=(const Book&) = delete;
-    Book(Book&&) = default;
-    Book& operator=(Book&&) = default;
+    Book(Book&& other) noexcept
+        : bids_(std::move(other.bids_)),
+          asks_(std::move(other.asks_)),
+          index_(std::move(other.index_)) {
+        other.index_.clear();
+        other.bids_.clear();
+        other.asks_.clear();
+    }
+
+    Book& operator=(Book&& other) noexcept {
+        if (this != &other) {
+            index_.clear();
+            bids_ = std::move(other.bids_);
+            asks_ = std::move(other.asks_);
+            index_ = std::move(other.index_);
+            other.index_.clear();
+            other.bids_.clear();
+            other.asks_.clear();
+        }
+        return *this;
+    }
 
     std::vector<Trade> limit(uint64_t id, Side side, int64_t price, int64_t qty,
                               TimeInForce tif = TimeInForce::Gtc);
