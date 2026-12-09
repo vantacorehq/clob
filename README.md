@@ -1,40 +1,38 @@
-<p align="center">
-  <img src="banner.svg" alt="CLOB — price-time priority limit order book" width="100%">
-</p>
-
 # CLOB
 
-**A deterministic limit order book with price-time priority and integer ticks.**
+A deterministic C++17 limit order book with price-time priority and integer ticks.
 
-CLOB is a C++17 matching core. It models resting bid and ask queues, executes crossing orders at the resting order's price, and preserves FIFO order within each price level. Prices and quantities are positive `int64` values; floating-point prices are not used.
+CLOB maintains resting bid and ask queues, matches crossing orders at the resting maker's price, and preserves FIFO order within each price level. Prices and quantities are positive `int64` values; floating-point prices are not used.
 
-## Matching semantics
+## Matching rules
 
-- A buy limit matches asks priced at or below its limit, lowest ask first.
-- A sell limit matches bids priced at or above its limit, highest bid first.
-- A trade executes at the resting maker order's price.
-- A market order never rests.
+- A buy limit matches asks at or below its limit, lowest ask first.
+- A sell limit matches bids at or above its limit, highest bid first.
+- Executions use the resting maker order's price.
+- Market orders never rest.
 - A GTC limit remainder joins the back of its price-level queue.
 - IOC executes immediately and discards any unfilled remainder.
-- FOK executes only when the entire quantity is immediately available within the limit; otherwise it returns no trades and leaves the book unchanged.
-- Cancel removes one resting order id. Unknown ids return `false`.
-- Two orders cannot rest with the same id. An id becomes reusable after full fill or cancellation.
-- `levels` reports each side from best price to worst price. Aggregate level quantity is maintained on every insert, fill and cancel, so `qty_at` is constant-time.
-- Matching plans the exact maker-fill count and reserves trade storage before mutating the book; FOK rejection is mutation-free.
+- FOK executes only when the full quantity is immediately available within the limit; otherwise it returns no trades and leaves the book unchanged.
+- Cancellation removes one resting order id. Unknown ids return `false`.
+- Resting order ids are unique. An id becomes reusable after full fill or cancellation.
+- `levels` reports each side from best price to worst price. Aggregate level quantity is maintained on insert, fill, and cancel, so `qty_at` is constant-time.
+
+Matching plans the exact maker-fill count and reserves trade storage before mutating the book. FOK rejection is mutation-free.
 
 ## Example
 
 ```cpp
+#include "clob.hpp"
+
 clob::Book book;
 
 book.limit(1, clob::Side::Sell, 100, 5);
 auto trades = book.limit(2, clob::Side::Buy, 100, 2);
 
-// One execution:
-// taker=2, maker=1, price=100, quantity=2
+// One execution: taker=2, maker=1, price=100, quantity=2.
 ```
 
-The resting sell is the maker, so the execution price is 100. The remaining quantity on order 1 stays in its queue.
+The resting sell is the maker. Its remaining quantity stays in its price-level queue.
 
 ## Build and test
 
