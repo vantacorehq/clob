@@ -190,6 +190,13 @@ int main() {
     check(move_source.resting() == 0 && !move_source.best_bid() && !move_source.best_ask(),
           "move assignment empties source");
 
+    eq_trades(move_target.limit(22, Side::Buy, 250, 3),
+              {{22, 20, 250, 3}}, "moved index survives matching");
+    check(move_target.contains(20) && move_target.qty_at(Side::Sell, 250) == 4,
+          "moved maker remainder and aggregate");
+    check(move_target.cancel(20) && move_target.resting() == 0,
+          "moved index survives cancellation");
+
     // Brute-force book. Same price-time rules, vector instead of a ladder.
     struct Rest {
         uint64_t id;
