@@ -359,6 +359,36 @@ int main() {
         same();
     }
 
+    // High-volume same-price queue: preserve FIFO across bulk cancellation
+    // and partial market execution without corrupting aggregate level quantity.
+    {
+        clob::Book stress;
+        constexpr uint64_t count = 20000;
+        for (uint64_t id = 1; id <= count; ++id) {
+            auto trades = stress.limit(id, Side::Buy, 100, 3);
+            check(trades.empty(), "stress resting insert");
+        }
+        check(stress.resting() == count, "stress resting count");
+        check(stress.qty_at(Side::Buy, 100) == static_cast<int64_t>(count * 3),
+              "stress aggregate before cancels");
+        for (uint64_t id = 2; id <= count; id += 2) {
+            check(stress.cancel(id), "stress alternating cancel");
+        }
+        check(stress.resting() == count / 2, "stress count after cancels");
+        check(stress.qty_at(Side::Buy, 100) == static_cast<int64_t>(count / 2 * 3),
+              "stress aggregate after cancels");
+
+        auto fills = stress.market(count + 1, Side::Sell, 15000);
+        check(fills.size() == 5000, "stress partial fill count");
+        check(fills.front().maker == 1 && fills.front().qty == 3,
+              "stress FIFO first maker");
+        check(fills.back().maker == 9999 && fills.back().qty == 3,
+              "stress FIFO final maker");
+        check(stress.resting() == 5000, "stress remaining resting count");
+        check(stress.qty_at(Side::Buy, 100) == 15000,
+              "stress aggregate after partial market");
+    }
+
     std::cout << "clob: " << checks << " checks passed\n";
     return 0;
 }
