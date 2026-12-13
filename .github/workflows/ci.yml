@@ -22,6 +22,12 @@ jobs:
         run: make build/bench
       - name: Run deterministic matching benchmark
         run: make bench
+      - name: Configure CMake integration
+        run: cmake -S . -B cmake-build -DBUILD_TESTING=ON -DCLOB_BUILD_BENCHMARKS=ON
+      - name: Build CMake targets
+        run: cmake --build cmake-build --config Release --parallel
+      - name: Run CMake tests
+        run: ctest --test-dir cmake-build -C Release --output-on-failure
 
   sanitizers:
     name: AddressSanitizer and UBSan
