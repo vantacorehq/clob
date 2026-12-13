@@ -15,6 +15,7 @@ namespace clob {
 
 enum class Side { Buy, Sell };
 enum class TimeInForce { Gtc, Ioc, Fok };
+enum class ExecutionStatus { Filled, Resting, CancelledRemainder, Unfilled };
 
 struct Trade {
     uint64_t taker;
@@ -24,6 +25,16 @@ struct Trade {
     bool operator==(const Trade& o) const {
         return taker == o.taker && maker == o.maker && price == o.price && qty == o.qty;
     }
+};
+
+struct ExecutionReport {
+    uint64_t order_id;
+    int64_t requested_qty;
+    int64_t executed_qty;
+    int64_t remaining_qty;
+    bool resting;
+    ExecutionStatus status;
+    std::vector<Trade> trades;
 };
 
 struct Level {
@@ -70,6 +81,9 @@ public:
     std::vector<Trade> limit(uint64_t id, Side side, int64_t price, int64_t qty,
                               TimeInForce tif = TimeInForce::Gtc);
     std::vector<Trade> market(uint64_t id, Side side, int64_t qty);
+    ExecutionReport limit_report(uint64_t id, Side side, int64_t price, int64_t qty,
+                                 TimeInForce tif = TimeInForce::Gtc);
+    ExecutionReport market_report(uint64_t id, Side side, int64_t qty);
     bool cancel(uint64_t id);
 
     std::optional<int64_t> best_bid() const;
