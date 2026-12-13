@@ -106,6 +106,50 @@ int main() {
               {{4, 1, 100, 2}, {4, 2, 101, 1}}, "FOK executes across price levels");
     check(tif.resting() == 0 && !tif.contains(4), "filled FOK never rests");
 
+    clob::Book reports;
+    reports.limit(100, Side::Sell, 100, 2);
+    auto resting_report = reports.limit_report(101, Side::Buy, 100, 5);
+    check(resting_report.order_id == 101 && resting_report.requested_qty == 5,
+          "report preserves order identity and requested quantity");
+    check(resting_report.executed_qty == 2 && resting_report.remaining_qty == 3,
+          "GTC report exposes partial execution and remainder");
+    check(resting_report.resting && resting_report.status == clob::ExecutionStatus::Resting,
+          "GTC report identifies resting remainder");
+    check(reports.contains(101) && reports.qty_at(Side::Buy, 100) == 3,
+          "GTC report matches book state");
+
+    clob::Book ioc_reports;
+    ioc_reports.limit(110, Side::Sell, 100, 2);
+    auto ioc_report = ioc_reports.limit_report(111, Side::Buy, 100, 5, clob::TimeInForce::Ioc);
+    check(ioc_report.executed_qty == 2 && ioc_report.remaining_qty == 3,
+          "IOC report exposes cancelled remainder");
+    check(!ioc_report.resting &&
+              ioc_report.status == clob::ExecutionStatus::CancelledRemainder,
+          "IOC report identifies cancelled remainder");
+
+    clob::Book fok_reports;
+    fok_reports.limit(120, Side::Sell, 100, 2);
+    auto fok_report = fok_reports.limit_report(121, Side::Buy, 100, 3, clob::TimeInForce::Fok);
+    check(fok_report.executed_qty == 0 && fok_report.remaining_qty == 3,
+          "rejected FOK report exposes unfilled quantity");
+    check(!fok_report.resting && fok_report.status == clob::ExecutionStatus::Unfilled,
+          "rejected FOK report identifies unfilled status");
+    check(fok_reports.resting() == 1 && fok_reports.qty_at(Side::Sell, 100) == 2,
+          "rejected FOK report leaves book unchanged");
+
+    clob::Book market_reports;
+    market_reports.limit(130, Side::Sell, 100, 2);
+    auto market_report = market_reports.market_report(131, Side::Buy, 5);
+    check(market_report.executed_qty == 2 && market_report.remaining_qty == 3,
+          "market report exposes partial fill");
+    check(!market_report.resting &&
+              market_report.status == clob::ExecutionStatus::CancelledRemainder,
+          "market report identifies non-resting remainder");
+    auto empty_market_report = market_reports.market_report(132, Side::Buy, 1);
+    check(empty_market_report.executed_qty == 0 && empty_market_report.remaining_qty == 1 &&
+              empty_market_report.status == clob::ExecutionStatus::Unfilled,
+          "empty market report identifies unfilled quantity");
+
     clob::Book ioc;
     ioc.limit(1, Side::Sell, 100, 2);
     eq_trades(ioc.limit(2, Side::Buy, 100, 5, clob::TimeInForce::Ioc),
