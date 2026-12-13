@@ -20,6 +20,8 @@ jobs:
         run: make test
       - name: Compile benchmark target
         run: make build/bench
+      - name: Run deterministic matching benchmark
+        run: make bench
 
   sanitizers:
     name: AddressSanitizer and UBSan
