@@ -49,9 +49,22 @@ if (report.status == clob::ExecutionStatus::CancelledRemainder) {
 
 ```bash
 make test
+make bench
 ```
 
-The project targets C++17.
+The project targets C++17. The benchmark runs a deterministic maker/taker workload, validates every execution report, and prints measured throughput with a workload checksum.
+
+
+## CMake integration
+
+Use CLOB as a library from an existing CMake project:
+
+```cmake
+add_subdirectory(path/to/clob)
+target_link_libraries(your_target PRIVATE clob::clob)
+```
+
+The `clob` target exports `include/clob.hpp` and requires C++17. A normal CMake build also creates `clob_tests` and `clob_bench`; run tests with `ctest --test-dir build --output-on-failure`. Set `-DCLOB_BUILD_BENCHMARKS=OFF` to omit the benchmark executable.
 
 ## Concurrency and scope
 
