@@ -117,6 +117,11 @@ void Book::rest(uint64_t id, Side side, int64_t price, int64_t qty) {
 
 std::vector<Trade> Book::limit(uint64_t id, Side side, int64_t price, int64_t qty,
                                   TimeInForce tif) {
+    return limit_report(id, side, price, qty, tif).trades;
+}
+
+ExecutionReport Book::limit_report(uint64_t id, Side side, int64_t price, int64_t qty,
+                                   TimeInForce tif) {
     require_side(side);
     require_tif(tif);
     require_qty(qty);
@@ -124,6 +129,7 @@ std::vector<Trade> Book::limit(uint64_t id, Side side, int64_t price, int64_t qt
         throw Error("price");
     }
     require_fresh(id);
+    const int64_t requested = qty;
 
     // Plan the exact execution before mutation. Reserving exactly the number
     // of maker fills keeps allocation out of the mutation phase and avoids
@@ -162,7 +168,7 @@ std::vector<Trade> Book::limit(uint64_t id, Side side, int64_t price, int64_t qt
 
     // FOK is all-or-nothing: an insufficient book is left untouched.
     if (tif == TimeInForce::Fok && staged_qty > 0) {
-        return {};
+        return ExecutionReport{id, requested, 0, requested, false, ExecutionStatus::Unfilled, {}};
     }
 
     // GTC stages its remainder before matching so no allocation is needed
@@ -178,10 +184,20 @@ std::vector<Trade> Book::limit(uint64_t id, Side side, int64_t price, int64_t qt
         auto staged = index_.find(id);
         staged->second.it->qty = qty;
     }
-    return trades;
+    const int64_t executed = requested - qty;
+    const ExecutionStatus status =
+        qty == 0 ? ExecutionStatus::Filled
+                 : (rests_remainder ? ExecutionStatus::Resting
+                                    : (executed > 0 ? ExecutionStatus::CancelledRemainder
+                                                    : ExecutionStatus::Unfilled));
+    return ExecutionReport{id, requested, executed, qty, rests_remainder, status, std::move(trades)};
 }
 
 std::vector<Trade> Book::market(uint64_t id, Side side, int64_t qty) {
+    return market_report(id, side, qty).trades;
+}
+
+ExecutionReport Book::market_report(uint64_t id, Side side, int64_t qty) {
     require_side(side);
     require_qty(qty);
     require_fresh(id);
@@ -215,8 +231,14 @@ std::vector<Trade> Book::market(uint64_t id, Side side, int64_t qty) {
     }
     std::vector<Trade> trades;
     trades.reserve(trade_count);
+    const int64_t requested = qty;
     hit(id, side, nullptr, qty, trades);
-    return trades;
+    const int64_t executed = requested - qty;
+    const ExecutionStatus status =
+        qty == 0 ? ExecutionStatus::Filled
+                 : (executed > 0 ? ExecutionStatus::CancelledRemainder
+                                 : ExecutionStatus::Unfilled);
+    return ExecutionReport{id, requested, executed, qty, false, status, std::move(trades)};
 }
 
 bool Book::cancel(uint64_t id) {
