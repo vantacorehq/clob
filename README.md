@@ -34,6 +34,17 @@ auto trades = book.limit(2, clob::Side::Buy, 100, 2);
 
 The resting sell is the maker. Its remaining quantity stays in its price-level queue.
 
+## Execution reports
+
+`limit_report` and `market_report` return an `ExecutionReport` alongside the individual trades. The report includes the order id, requested quantity, executed quantity, unfilled quantity, whether a remainder is resting, and an `ExecutionStatus` (`Filled`, `Resting`, `CancelledRemainder`, or `Unfilled`). This makes IOC remainder cancellation and FOK rejection explicit without changing the existing `limit` and `market` trade-vector APIs.
+
+```cpp
+auto report = book.limit_report(2, clob::Side::Buy, 100, 5, clob::TimeInForce::Ioc);
+if (report.status == clob::ExecutionStatus::CancelledRemainder) {
+    // report.executed_qty is filled; report.remaining_qty was not rested.
+}
+```
+
 ## Build and test
 
 ```bash
