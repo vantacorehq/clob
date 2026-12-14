@@ -66,6 +66,23 @@ target_link_libraries(your_target PRIVATE clob::clob)
 
 The `clob` target exports `include/clob.hpp` and requires C++17. A normal CMake build also creates `clob_tests` and `clob_bench`; run tests with `ctest --test-dir build --output-on-failure`. Set `-DCLOB_BUILD_BENCHMARKS=OFF` to omit the benchmark executable.
 
+To install the library and consume it from another CMake project:
+
+```sh
+cmake -S . -B build -DCMAKE_INSTALL_PREFIX=/path/to/prefix
+cmake --build build --config Release
+cmake --install build
+```
+
+The installed package provides `clob::clob`:
+
+```cmake
+find_package(clob 0.1 CONFIG REQUIRED)
+target_link_libraries(your_target PRIVATE clob::clob)
+```
+
+CI installs the package into a clean prefix and builds a separate consumer project against it.
+
 ## Concurrency and scope
 
 A `Book` is single-threaded and must be externally synchronized before sharing between threads. Copying is disabled because the queue index stores list iterators. Move construction and move assignment transfer the complete book and leave the source empty.
