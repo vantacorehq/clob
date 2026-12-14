@@ -28,6 +28,13 @@ jobs:
         run: cmake --build cmake-build --config Release --parallel
       - name: Run CMake tests
         run: ctest --test-dir cmake-build -C Release --output-on-failure
+      - name: Install and consume exported CMake package
+        shell: bash
+        run: |
+          cmake --install cmake-build --prefix "$RUNNER_TEMP/clob-install"
+          cmake -S tests/package-consumer -B package-consumer-build -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/clob-install"
+          cmake --build package-consumer-build --config Release --parallel
+          ./package-consumer-build/clob_package_consumer
 
   sanitizers:
     name: AddressSanitizer and UBSan
