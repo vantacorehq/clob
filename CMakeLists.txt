@@ -4,6 +4,7 @@ project(vanta_clob VERSION 0.1.0 LANGUAGES CXX)
 
 include(CTest)
 include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
 
 add_library(clob src/clob.cpp)
 add_library(clob::clob ALIAS clob)
@@ -57,4 +58,21 @@ install(
     FILE clobTargets.cmake
     NAMESPACE clob::
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/clob
+)
+
+configure_package_config_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/clobConfig.cmake.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/clobConfig.cmake"
+    INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/clob"
+)
+write_basic_package_version_file(
+    "${CMAKE_CURRENT_BINARY_DIR}/clobConfigVersion.cmake"
+    VERSION ${PROJECT_VERSION}
+    COMPATIBILITY SameMajorVersion
+)
+install(
+    FILES
+        "${CMAKE_CURRENT_BINARY_DIR}/clobConfig.cmake"
+        "${CMAKE_CURRENT_BINARY_DIR}/clobConfigVersion.cmake"
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/clob"
 )
