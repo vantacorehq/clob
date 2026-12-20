@@ -1,5 +1,9 @@
 # CLOB
 
+
+<p align="center">
+  <img src="docs/architecture.svg" alt="Price-time order book" width="100%">
+</p>
 A deterministic C++17 limit order book with price-time priority and integer ticks.
 
 CLOB maintains resting bid and ask queues, matches crossing orders at the resting maker's price, and preserves FIFO order within each price level. Prices and quantities are positive `int64` values; floating-point prices are not used.
