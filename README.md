@@ -1,5 +1,8 @@
 # CLOB
 
+> **Run:** `make test && make bench`
+> **Benchmark:** `make bench` — deterministic maker/taker workload; prints measured throughput and workload checksum.
+> **Performance figures:** machine-specific output from the command above. No fixed ops/s figure is published here because the repository's README does not contain a verified run artifact.
 
 <p align="center">
   <img src="docs/architecture.svg" alt="Price-time order book" width="100%">
