@@ -1,6 +1,10 @@
 # CLOB
 
 > **Run:** `make test && make bench`
+> **Benchmark:** `make bench` — 3 warmups and 21 measured runs of 250,000 maker/taker pairs each; reports p50/p95 throughput and a stable workload checksum.
+> **Performance figures:** emitted by the benchmark for the current compiler and host. No universal ops/s claim is published; compare results only with the recorded machine and build configuration.
+
+> **Run:** `make test && make bench`
 > **Benchmark:** `make bench` — deterministic maker/taker workload; prints measured throughput and workload checksum.
 > **Performance figures:** machine-specific output from the command above. No fixed ops/s figure is published here because the repository's README does not contain a verified run artifact.
 
