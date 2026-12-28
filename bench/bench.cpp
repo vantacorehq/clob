@@ -1,13 +1,17 @@
 #include "clob.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <cstdlib>
 #include <iostream>
+#include <string>
+#include <vector>
 
 namespace {
 
 struct Result {
-    double operations_per_second;
+    double seconds;
     uint64_t checksum;
 };
 
@@ -29,13 +33,18 @@ Result run(uint64_t pairs) {
             std::cerr << "benchmark workload invariant failed at pair " << i << '\n';
             std::exit(1);
         }
-        checksum ^= report.trades.front().maker + (report.trades.front().price << 1);
+        checksum ^= report.trades.front().maker + (static_cast<uint64_t>(report.trades.front().price) << 1);
     }
 
     const auto elapsed = std::chrono::duration<double>(
         std::chrono::steady_clock::now() - start).count();
-    const double operations = static_cast<double>(pairs) * 2.0;
-    return {operations / elapsed, checksum};
+    return {elapsed, checksum};
+}
+
+double percentile(const std::vector<double>& sorted, double fraction) {
+    const auto index = static_cast<std::size_t>(
+        fraction * static_cast<double>(sorted.size() - 1));
+    return sorted[index];
 }
 
 }  // namespace
@@ -43,15 +52,59 @@ Result run(uint64_t pairs) {
 int main() {
     constexpr uint64_t warmup_pairs = 10000;
     constexpr uint64_t measured_pairs = 250000;
+    constexpr std::size_t warmups = 3;
+    constexpr std::size_t samples = 21;
+    constexpr double operations_per_pair = 2.0;
 
-    (void)run(warmup_pairs);
-    const Result result = run(measured_pairs);
+    for (std::size_t i = 0; i < warmups; ++i) {
+        (void)run(warmup_pairs);
+    }
 
-    std::cout << "clob benchmark\n"
-              << "workload: " << measured_pairs << " maker/taker pairs\n"
-              << "book operations: " << measured_pairs * 2 << '\n'
-              << "throughput: " << static_cast<uint64_t>(result.operations_per_second)
-              << " operations/s\n"
-              << "checksum: " << result.checksum << '\n';
+    std::vector<double> throughputs;
+    throughputs.reserve(samples);
+    uint64_t expected_checksum = 0;
+    for (std::size_t i = 0; i < samples; ++i) {
+        const Result result = run(measured_pairs);
+        if (i == 0) {
+            expected_checksum = result.checksum;
+        } else if (result.checksum != expected_checksum) {
+            std::cerr << "benchmark checksum changed between samples\n";
+            return 1;
+        }
+        throughputs.push_back(
+            static_cast<double>(measured_pairs) * operations_per_pair / result.seconds);
+    }
+
+    std::sort(throughputs.begin(), throughputs.end());
+    std::cout << "benchmark=clob-maker-taker\n"
+              << "pairs_per_sample=" << measured_pairs << '\n'
+              << "book_operations_per_sample=" << measured_pairs * 2 << '\n'
+              << "warmups=" << warmups << '\n'
+              << "samples=" << samples << '\n'
+              << "architecture=" << 
+#if defined(__x86_64__) || defined(_M_X64)
+                 "x86_64"
+#elif defined(__aarch64__) || defined(_M_ARM64)
+                 "aarch64"
+#else
+                 "other"
+#endif
+              << '\n'
+              << "compiler=" << 
+#if defined(__clang__)
+                 "clang"
+#elif defined(__GNUC__)
+                 "gcc"
+#elif defined(_MSC_VER)
+                 "msvc"
+#else
+                 "unknown"
+#endif
+              << '\n'
+              << "throughput_p50_ops_per_second="
+              << static_cast<uint64_t>(percentile(throughputs, 0.50)) << '\n'
+              << "throughput_p95_ops_per_second="
+              << static_cast<uint64_t>(percentile(throughputs, 0.95)) << '\n'
+              << "checksum=" << expected_checksum << '\n';
     return 0;
 }
