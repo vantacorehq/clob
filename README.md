@@ -1,75 +1,120 @@
 # CLOB
 
+**A deterministic C++17 limit order book with price-time priority, integer price ticks, and explicit execution semantics.**
+
 <p align="center">
-  <img src="docs/architecture.svg" alt="Price-time order book" width="100%">
+  <img src="docs/architecture.svg" alt="CLOB order book architecture and matching flow" width="100%">
 </p>
-A deterministic C++17 limit order book with price-time priority and integer ticks.
 
-CLOB maintains resting bid and ask queues, matches crossing orders at the resting maker's price, and preserves FIFO order within each price level. Prices and quantities are positive `int64` values; floating-point prices are not used.
+CLOB is a compact matching-engine component for applications that need a predictable in-memory limit order book. It maintains bid and ask queues, matches incoming orders against the best available resting liquidity, and preserves FIFO priority among orders at the same price.
 
-## Matching rules
+The implementation uses integer prices and quantities throughout. Matching decisions do not depend on floating-point arithmetic.
 
-- A buy limit matches asks at or below its limit, lowest ask first.
-- A sell limit matches bids at or above its limit, highest bid first.
-- Executions use the resting maker order's price.
-- Market orders never rest.
-- A GTC limit remainder joins the back of its price-level queue.
-- IOC executes immediately and discards any unfilled remainder.
-- FOK executes only when the full quantity is immediately available within the limit; otherwise it returns no trades and leaves the book unchanged.
-- Cancellation removes one resting order id. Unknown ids return `false`.
-- Resting order ids are unique. An id becomes reusable after full fill or cancellation.
-- `levels` reports each side from best price to worst price. Aggregate level quantity is maintained on insert, fill, and cancel, so `qty_at` is constant-time.
+## Core model
 
-Matching plans the exact maker-fill count and reserves trade storage before mutating the book. FOK rejection is mutation-free.
+- **Price-time priority.** Better prices execute first; orders at the same price execute in arrival order.
+- **Maker-price execution.** Each trade is priced at the resting order's limit.
+- **Explicit time-in-force.** GTC, IOC, and FOK have distinct, documented remainder and rejection behavior.
+- **Indexed cancellation.** A resting order can be cancelled by ID; unknown IDs return `false`.
+- **Maintained level totals.** Aggregate quantity is updated on insert, execution, and cancellation; `qty_at` is constant-time.
+- **Deterministic state.** The book's matching behavior is defined by integer values and explicit ordering rules.
 
-## Example
+## Order behavior
+
+| Incoming order | Matching behavior | Unfilled quantity |
+| --- | --- | --- |
+| GTC limit | Matches eligible opposite-side orders, then rests any remainder | Added to the back of its price queue |
+| IOC limit | Matches eligible liquidity immediately | Cancelled; never rests |
+| FOK limit | Executes only if the entire quantity is available within the limit | If not fully fillable, no trades are produced and the book is unchanged |
+| Market | Consumes available opposite-side liquidity | Never rests |
+
+For a buy limit, eligible asks are priced at or below the limit and are consumed from lowest to highest. For a sell limit, eligible bids are priced at or above the limit and are consumed from highest to lowest.
+
+Resting order IDs must be unique. An ID becomes available again after its order is fully filled or cancelled.
+
+## Execution reports
+
+The `limit_report` and `market_report` APIs return an `ExecutionReport` together with the individual trades. The report exposes:
+
+- order ID and requested quantity;
+- executed and remaining quantities;
+- whether an unfilled remainder is resting;
+- an `ExecutionStatus`: `Filled`, `Resting`, `CancelledRemainder`, or `Unfilled`.
+
+This makes the outcome of IOC cancellation and FOK rejection observable without changing the existing `limit` and `market` trade-vector APIs.
+
+```cpp
+auto report = book.limit_report(
+    2,
+    clob::Side::Buy,
+    100,
+    5,
+    clob::TimeInForce::Ioc
+);
+
+if (report.status == clob::ExecutionStatus::CancelledRemainder) {
+    // executed_qty was filled; remaining_qty was not added to the book.
+}
+```
+
+## Quick start
 
 ```cpp
 #include "clob.hpp"
 
-clob::Book book;
+int main() {
+    clob::Book book;
 
-book.limit(1, clob::Side::Sell, 100, 5);
-auto trades = book.limit(2, clob::Side::Buy, 100, 2);
+    // Resting maker: sell 5 units at tick 100.
+    book.limit(1, clob::Side::Sell, 100, 5);
 
-// One execution: taker=2, maker=1, price=100, quantity=2.
-```
+    // Incoming taker: buy 2 units at tick 100.
+    auto trades = book.limit(2, clob::Side::Buy, 100, 2);
 
-The resting sell is the maker. Its remaining quantity stays in its price-level queue.
-
-## Execution reports
-
-`limit_report` and `market_report` return an `ExecutionReport` alongside the individual trades. The report includes the order id, requested quantity, executed quantity, unfilled quantity, whether a remainder is resting, and an `ExecutionStatus` (`Filled`, `Resting`, `CancelledRemainder`, or `Unfilled`). This makes IOC remainder cancellation and FOK rejection explicit without changing the existing `limit` and `market` trade-vector APIs.
-
-```cpp
-auto report = book.limit_report(2, clob::Side::Buy, 100, 5, clob::TimeInForce::Ioc);
-if (report.status == clob::ExecutionStatus::CancelledRemainder) {
-    // report.executed_qty is filled; report.remaining_qty was not rested.
+    // One trade: taker 2, maker 1, price 100, quantity 2.
+    return trades.size() == 1 ? 0 : 1;
 }
 ```
 
 ## Build and test
 
-```bash
+Requirements: a C++17 compiler and CMake or Make.
+
+Using the project Makefile:
+
+```sh
 make test
 make bench
 ```
 
-The project targets C++17. The benchmark runs a deterministic maker/taker workload, validates every execution report, and prints measured throughput with a workload checksum.
+Using CMake:
 
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+ctest --test-dir build --output-on-failure
+```
 
-## CMake integration
+To omit the benchmark executable:
 
-Use CLOB as a library from an existing CMake project:
+```sh
+cmake -S . -B build -DCLOB_BUILD_BENCHMARKS=OFF
+```
+
+The benchmark runs a deterministic maker/taker workload, validates execution reports, and prints measured throughput with a workload checksum. Treat the result as a measurement for the current machine and build configuration, not as a universal performance claim.
+
+## Use as a CMake dependency
+
+Add CLOB as a subdirectory:
 
 ```cmake
 add_subdirectory(path/to/clob)
 target_link_libraries(your_target PRIVATE clob::clob)
 ```
 
-The `clob` target exports `include/clob.hpp` and requires C++17. A normal CMake build also creates `clob_tests` and `clob_bench`; run tests with `ctest --test-dir build --output-on-failure`. Set `-DCLOB_BUILD_BENCHMARKS=OFF` to omit the benchmark executable.
+The `clob` target exports `include/clob.hpp` and requires C++17.
 
-To install the library and consume it from another CMake project:
+To install it:
 
 ```sh
 cmake -S . -B build -DCMAKE_INSTALL_PREFIX=/path/to/prefix
@@ -77,21 +122,21 @@ cmake --build build --config Release
 cmake --install build
 ```
 
-The installed package provides `clob::clob`:
+Then consume the installed package:
 
 ```cmake
 find_package(clob 0.1 CONFIG REQUIRED)
 target_link_libraries(your_target PRIVATE clob::clob)
 ```
 
-CI installs the package into a clean prefix and builds a separate consumer project against it.
+CI also installs the package into a clean prefix and builds a separate consumer project against it.
 
-## Concurrency and scope
+## Threading and boundaries
 
-A `Book` is single-threaded and must be externally synchronized before sharing between threads. Copying is disabled because the queue index stores list iterators. Move construction and move assignment transfer the complete book and leave the source empty.
+A `Book` is single-threaded. Synchronize access externally before sharing it across threads. Copying is disabled because the order index stores list iterators. Move construction and move assignment transfer the complete book and leave the source empty.
 
-This repository implements the matching book only. It does not provide networking, accounts, self-trade prevention, stop orders, iceberg orders, or order modification.
+CLOB is the in-memory matching-book layer. It does not implement networking, account balances, persistence, self-trade prevention, stop or iceberg orders, or order modification.
 
 ## License
 
-See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
