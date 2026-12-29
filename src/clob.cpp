@@ -266,6 +266,37 @@ bool Book::cancel(uint64_t id) {
     return true;
 }
 
+
+std::size_t Book::cancel_many(const std::vector<uint64_t>& ids) {
+    std::size_t cancelled = 0;
+    for (const uint64_t id : ids) {
+        auto it = index_.find(id);
+        if (it == index_.end()) {
+            continue;
+        }
+
+        const Loc loc = it->second;
+        if (loc.side == Side::Buy) {
+            auto level = bids_.find(loc.price);
+            level->second.total_qty -= loc.it->qty;
+            level->second.orders.erase(loc.it);
+            if (level->second.orders.empty()) {
+                bids_.erase(level);
+            }
+        } else {
+            auto level = asks_.find(loc.price);
+            level->second.total_qty -= loc.it->qty;
+            level->second.orders.erase(loc.it);
+            if (level->second.orders.empty()) {
+                asks_.erase(level);
+            }
+        }
+        index_.erase(it);
+        ++cancelled;
+    }
+    return cancelled;
+}
+
 std::optional<int64_t> Book::best_bid() const {
     if (bids_.empty()) {
         return std::nullopt;
