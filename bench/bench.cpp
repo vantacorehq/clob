@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
@@ -43,7 +44,7 @@ Result run(uint64_t pairs) {
 
 double percentile(const std::vector<double>& sorted, double fraction) {
     const auto index = static_cast<std::size_t>(
-        fraction * static_cast<double>(sorted.size() - 1));
+        std::ceil(fraction * static_cast<double>(sorted.size() - 1)));
     return sorted[index];
 }
 
@@ -61,7 +62,9 @@ int main() {
     }
 
     std::vector<double> throughputs;
+    std::vector<double> latencies_ns_per_operation;
     throughputs.reserve(samples);
+    latencies_ns_per_operation.reserve(samples);
     uint64_t expected_checksum = 0;
     for (std::size_t i = 0; i < samples; ++i) {
         const Result result = run(measured_pairs);
@@ -73,9 +76,13 @@ int main() {
         }
         throughputs.push_back(
             static_cast<double>(measured_pairs) * operations_per_pair / result.seconds);
+        latencies_ns_per_operation.push_back(
+            result.seconds * 1e9 /
+            (static_cast<double>(measured_pairs) * operations_per_pair));
     }
 
     std::sort(throughputs.begin(), throughputs.end());
+    std::sort(latencies_ns_per_operation.begin(), latencies_ns_per_operation.end());
     std::cout << "benchmark=clob-maker-taker\n"
               << "pairs_per_sample=" << measured_pairs << '\n'
               << "book_operations_per_sample=" << measured_pairs * 2 << '\n'
@@ -103,8 +110,12 @@ int main() {
               << '\n'
               << "throughput_p50_ops_per_second="
               << static_cast<uint64_t>(percentile(throughputs, 0.50)) << '\n'
-              << "throughput_p95_ops_per_second="
-              << static_cast<uint64_t>(percentile(throughputs, 0.95)) << '\n'
+              << "latency_p50_ns_per_operation="
+              << percentile(latencies_ns_per_operation, 0.50) << '\n'
+              << "latency_p99_ns_per_operation="
+              << percentile(latencies_ns_per_operation, 0.99) << '\n'
+              << "throughput_at_p99_latency_ops_per_second="
+              << static_cast<uint64_t>(1e9 / percentile(latencies_ns_per_operation, 0.99)) << '\n'
               << "checksum=" << expected_checksum << '\n';
     return 0;
 }
