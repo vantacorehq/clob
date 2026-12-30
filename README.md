@@ -101,7 +101,7 @@ To omit the benchmark executable:
 cmake -S . -B build -DCLOB_BUILD_BENCHMARKS=OFF
 ```
 
-The benchmark runs a deterministic maker/taker workload, validates execution reports, and prints measured throughput with a workload checksum. Treat the result as a measurement for the current machine and build configuration, not as a universal performance claim.
+The benchmark runs a deterministic maker/taker workload, validates execution reports, and prints p50 throughput, p50/p99 per-operation latency, throughput at the p99-latency sample, and a workload checksum over 21 deterministic samples. The p99 is the slowest of 21 runs, a local tail estimate rather than a production SLO percentile. Treat the result as a measurement for the current machine and build configuration, not as a universal performance claim.
 
 ## Use as a CMake dependency
 
