@@ -187,6 +187,34 @@ int main() {
     check(bounded.qty_at(Side::Buy, 10) == std::numeric_limits<int64_t>::max(),
           "overflow leaves existing level unchanged");
 
+
+    // Batch cancellation spans both sides and price levels. Duplicate and
+    // unknown IDs are harmless, and every aggregate remains exact.
+    clob::Book batch_cancel;
+    batch_cancel.limit(201, Side::Buy, 99, 4);
+    batch_cancel.limit(202, Side::Buy, 98, 7);
+    batch_cancel.limit(203, Side::Sell, 101, 5);
+    batch_cancel.limit(204, Side::Sell, 102, 6);
+    batch_cancel.limit(205, Side::Buy, 99, 3);
+    const std::size_t batch_removed =
+        batch_cancel.cancel_many({201, 203, 999, 201, 204});
+    check(batch_removed == 3, "batch cancellation counts distinct live orders");
+    check(!batch_cancel.contains(201) && !batch_cancel.contains(203)
+              && !batch_cancel.contains(204), "batch cancellation removes requested orders");
+    check(batch_cancel.contains(202) && batch_cancel.contains(205),
+          "batch cancellation preserves unrequested orders");
+    check(batch_cancel.qty_at(Side::Buy, 99) == 3
+              && batch_cancel.qty_at(Side::Buy, 98) == 7,
+          "batch cancellation preserves bid aggregates");
+    check(batch_cancel.qty_at(Side::Sell, 101) == 0
+              && batch_cancel.qty_at(Side::Sell, 102) == 0,
+          "batch cancellation removes empty ask levels");
+    check(batch_cancel.best_bid() == 99 && !batch_cancel.best_ask()
+              && batch_cancel.resting() == 2,
+          "batch cancellation refreshes book top and resting count");
+    check(batch_cancel.cancel_many({999, 201, 203}) == 0,
+          "batch cancellation ignores only missing IDs");
+
     // Large single-level queues exercise aggregate maintenance through
     // insertion, arbitrary cancellation, partial FIFO fills and full sweeps.
     clob::Book deep;

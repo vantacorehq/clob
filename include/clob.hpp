@@ -85,6 +85,8 @@ public:
                                  TimeInForce tif = TimeInForce::Gtc);
     ExecutionReport market_report(uint64_t id, Side side, int64_t qty);
     bool cancel(uint64_t id);
+    // Cancels each distinct resting order ID at most once; unknown IDs are ignored.
+    std::size_t cancel_many(const std::vector<uint64_t>& ids);
 
     std::optional<int64_t> best_bid() const;
     std::optional<int64_t> best_ask() const;
