@@ -1,6 +1,6 @@
 # CLOB
 
-[![CI](https://github.com/vantacorehq/clob/actions/workflows/ci.yml/badge.svg)](https://github.com/vantacorehq/clob/actions/workflows/ci.yml) ![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus&logoColor=white) ![License: MIT](https://img.shields.io/badge/License-MIT-8A7BDA)
+[![CI](https://github.com/vantacorehq/clob/actions/workflows/ci.yml/badge.svg)](https://github.com/vantacorehq/clob/actions/workflows/ci.yml) ![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus&logoColor=white) ![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue)
 
 **A deterministic C++17 limit order book with price-time priority, integer price ticks, and explicit execution semantics.**
 
@@ -141,4 +141,4 @@ CLOB is the in-memory matching-book layer. It does not implement networking, acc
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+AGPL-3.0-only. See [LICENSE](LICENSE). Commercial licensing is available under a separate signed agreement; see [COMMERCIAL.md](COMMERCIAL.md).
