@@ -1,5 +1,7 @@
 # CLOB
 
+[![CI](https://github.com/vantacorehq/clob/actions/workflows/ci.yml/badge.svg)](https://github.com/vantacorehq/clob/actions/workflows/ci.yml) ![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus&logoColor=white) ![License: MIT](https://img.shields.io/badge/License-MIT-8A7BDA)
+
 **A deterministic C++17 limit order book with price-time priority, integer price ticks, and explicit execution semantics.**
 
 <p align="center">
